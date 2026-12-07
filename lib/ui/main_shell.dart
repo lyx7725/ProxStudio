@@ -235,7 +235,7 @@ class _MainShellState extends State<MainShell> {
                         children: [
                           const SizedBox(height: 8),
                           Tooltip(
-                            message: 'Proxmark3 GUI ${Pm3Provider.appVersion}',
+                            message: 'ProxStudio ${Pm3Provider.appVersion}',
                             child: SvgPicture.asset(
                               'assets/icon/app_icon.svg',
                               width: 22,

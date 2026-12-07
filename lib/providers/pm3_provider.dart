@@ -54,7 +54,7 @@ class Pm3Provider extends ChangeNotifier {
   static const String _prefRecentPortsKey = 'pm3_gui_recent_ports_v1';
   static const String _prefPipelinesKey = 'pm3_gui_pipelines_v1';
   static const String _prefSnapshotsKey = 'pm3_gui_dump_snapshots_v1';
-  static const String appVersion = 'v2.0.0';
+  static const String appVersion = 'v1.0.0';
   static const String githubRepoUrl = 'https://github.com/lyx7725/ProxStudio';
 
   final Pm3ProcessService _pm3 = Pm3ProcessService();

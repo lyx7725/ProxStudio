@@ -84,7 +84,7 @@ flutter test
 flutter build windows --release
 ```
 
-构建产物在 `build\windows\x64\runner\Release\pm3_gui.exe`。把你的官方客户端整套文件放进同级的 `pm3_client\` 目录（保证 `pm3_client\proxmark3.exe` 存在），或者启动后进左下角「设置」手动指定 `proxmark3.exe` 的路径即可。
+构建产物在 `build\windows\x64\runner\Release\ProxStudio.exe`。把你的官方客户端整套文件放进同级的 `pm3_client\` 目录（保证 `pm3_client\proxmark3.exe` 存在），或者启动后进左下角「设置」手动指定 `proxmark3.exe` 的路径即可。
 
 ## 使用方法
 

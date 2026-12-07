@@ -213,7 +213,7 @@ class SettingsPage extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      'Proxmark3 GUI for Windows',
+                      'ProxStudio',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -243,6 +243,11 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '作者 / 公司：lyx7725  ·  许可证：GPL-3.0',
+                  style: TextStyle(fontSize: 12.5, color: p.textMuted),
                 ),
                 const SizedBox(height: 8),
                 Text(

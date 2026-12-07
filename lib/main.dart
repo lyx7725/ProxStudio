@@ -81,7 +81,7 @@ class _Pm3GuiAppState extends State<Pm3GuiApp> with WidgetsBindingObserver {
     });
 
     return MaterialApp(
-      title: 'Proxmark3 GUI (Windows)',
+      title: 'ProxStudio',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(uiFont),
       darkTheme: AppTheme.dark(uiFont),
