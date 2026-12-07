@@ -56,7 +56,7 @@ Pm3Provider (状态调度 & 自动密钥还原编排)
 | 项目 | 实测值 |
 |---|---|
 | 操作系统 | Windows 10 / 11 x64 |
-| 硬件与接口 | Proxmark3，USB CDC 串口（`COM21`） |
+| 硬件与接口 | Proxmark3，USB CDC 串口 |
 | 固件与客户端 | RRG / Iceman `master/v4.21611-636-gda509461b`（2026 编译版 `proxmark3.exe`） |
 | 实测卡片 | Mifare Classic 1K (S50，`ATQA 00 04` / `SAK 08`，混合默认密钥与非默认加密扇区) |
 | 构建工具链 | Flutter SDK (Windows Desktop x64) + Visual Studio 2022 C++ Build Tools |
@@ -100,17 +100,6 @@ flutter build windows --release
 - **依赖 2026 版 Iceman 参数规范**：`hf mf nested` / `hf mf hardnested` 使用 `--blk` 和 `--tblk`，在未跟进该参数的旧版客户端上会报 `invalid option`。
 - **`Hardnested` 单扇区超时上限设为 10 分钟**：遇到部分非标兼容芯片或天线耦合极差导致长时间采集不到足够随机数时，到 10 分钟会中止该扇区并标记 `Hardnested 超时未恢复`，可在底部终端或手动面板单独重跑。
 
-## 常见问题
-
-**官方 `pm3.bat` 能连上，ProxStudio 点连接超时或找不到字典？**
-去「设置」检查指向的是不是完整的客户端目录里的 `proxmark3.exe`（不要只把单个 `.exe` 拷出来丢掉同目录的 `dictionaries/`、`lualibs/` 和依赖 DLL）。另外确认刚才用过的 `pm3.bat` 窗口已经关掉，没有占着同一个 `COM` 口。
-
-**跑 `hf tune`、`lf search` 这类持续监测命令时怎么正常退出？**
-命令运行期间底部终端工具条会激活，点「发送回车」即可按官方提示正常退出当前模式；如果命令彻底卡死不响应回车，再点「强制终止」，软件会杀掉进程树并自动重连串口。
-
-**中文显示不好看或想换字体？**
-默认采用 `[Segoe UI Variable, Microsoft YaHei UI]` 混排（英文数字走前者、中文走微软雅黑）；进左下角「设置 → 界面字体」可切换为思源黑体（`Noto Sans SC`）或等线（`DengXian`）。
-
 ## 许可证
 
-本项目以 **GPL-3.0** 发布，详见 [LICENSE](LICENSE)。工具仅限用于合法授权的硬件安全研究、教学实验与自有卡片备份诊断。
+本项目以 **GPL-3.0** 发布，详见 [LICENSE](LICENSE)。
