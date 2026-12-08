@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/attack_progress.dart';
 import '../models/com_port_info.dart';
-import '../models/dump_snapshot.dart';
 import '../models/key_entry.dart';
 import '../models/mifare_card.dart';
 import '../models/operation_log_entry.dart';
@@ -43,7 +42,6 @@ class Pm3Provider extends ChangeNotifier {
   static const String _prefCmdListWidthKey = 'pm3_gui_cmd_list_width_v1';
   static const String _prefCmdDetailRatioKey = 'pm3_gui_cmd_detail_ratio_v1';
   static const String _prefPipelineLeftWKey = 'pm3_gui_pipeline_left_w_v1';
-  static const String _prefDiffLeftWKey = 'pm3_gui_diff_left_w_v1';
   static const String _prefLfOutputHKey = 'pm3_gui_lf_output_h_v1';
   static const String _prefHfOutputHKey = 'pm3_gui_hf_output_h_v1';
   static const String _prefSidePanelWKey = 'pm3_gui_side_panel_w_v1';
@@ -53,7 +51,6 @@ class Pm3Provider extends ChangeNotifier {
   static const String _prefFavCmdsKey = 'pm3_gui_fav_commands_v1';
   static const String _prefRecentPortsKey = 'pm3_gui_recent_ports_v1';
   static const String _prefPipelinesKey = 'pm3_gui_pipelines_v1';
-  static const String _prefSnapshotsKey = 'pm3_gui_dump_snapshots_v1';
   static const String appVersion = 'v1.0.0';
   static const String githubRepoUrl = 'https://github.com/lyx7725/ProxStudio';
 
@@ -66,7 +63,6 @@ class Pm3Provider extends ChangeNotifier {
   double commandListWidth = 380.0;
   double commandDetailRatio = 0.55;
   double pipelineLeftWidth = 300.0;
-  double diffLeftWidth = 300.0;
   double lfOutputHeight = 200.0;
   double hfOutputHeight = 240.0;
 
@@ -93,6 +89,7 @@ class Pm3Provider extends ChangeNotifier {
   bool isBusy = false;
   String busyMessage = '';
   double? busyProgress;
+  bool _userAborted = false;
 
   // --- 卡片与扇区状?---
   MifareCard card = MifareCard.empty();
@@ -110,7 +107,6 @@ class Pm3Provider extends ChangeNotifier {
   List<String> favoriteCommands = [];
   List<String> recentConnectedPorts = [];
   List<PipelineWorkflow> savedWorkflows = [];
-  List<DumpSnapshot> dumpSnapshots = [];
   Pm3CommandSpec? pendingCommandToOpen;
   int requestedNavIndex = 0;
 
@@ -166,10 +162,6 @@ class Pm3Provider extends ChangeNotifier {
     final savedPipeW = prefs.getDouble(_prefPipelineLeftWKey);
     if (savedPipeW != null && savedPipeW >= 240 && savedPipeW <= 540) {
       pipelineLeftWidth = savedPipeW;
-    }
-    final savedDiffW = prefs.getDouble(_prefDiffLeftWKey);
-    if (savedDiffW != null && savedDiffW >= 240 && savedDiffW <= 540) {
-      diffLeftWidth = savedDiffW;
     }
     final savedLfH = prefs.getDouble(_prefLfOutputHKey);
     if (savedLfH != null && savedLfH >= 120 && savedLfH <= 560) {
@@ -228,17 +220,6 @@ class Pm3Provider extends ChangeNotifier {
           ],
         ),
       ];
-    }
-
-    final rawSnaps = prefs.getString(_prefSnapshotsKey);
-    if (rawSnaps != null && rawSnaps.isNotEmpty) {
-      try {
-        final list = jsonDecode(rawSnaps) as List<dynamic>;
-        dumpSnapshots = list
-            .whereType<Map<String, dynamic>>()
-            .map(DumpSnapshot.fromJson)
-            .toList();
-      } catch (_) {}
     }
   }
 
@@ -349,34 +330,48 @@ class Pm3Provider extends ChangeNotifier {
     }
   }
 
-  /// 强制终止卡死的命令进程树（taskkill /F /T /PID）并自动重连同一串口保持在线
+  /// 两段式「先礼后兵」终止当前运行中的命令：
+  /// 1. 先发送回车尝试正常退出当前模式（保留串口会话不断连）
+  /// 2. 若 1.5 秒内仍未结束，自动降级为 taskkill /F /T /PID 强杀并按退避间隔多次重连
   Future<void> forceTerminateProcess() async {
     final prevPort = connectedPort ?? selectedPort ?? '';
-    final ok = await _pm3.forceKillProcess(reconnect: true);
+    _userAborted = true;
+    final res = await _pm3.gracefulThenForceTerminate();
     attackProgress = attackProgress.copyWith(
       running: false,
-      stageText: ok ? '已终止卡死命令并恢复连接' : '进程已被强制终止',
+      stageText: res.gracefulExited
+          ? '命令已正常退出'
+          : (res.reconnected ? '已终止卡死命令并恢复连接' : '进程已被强制终止'),
     );
     _setBusy(false);
-    if (ok) {
+    if (res.gracefulExited && res.reconnected) {
       _appendTerminal(
         TerminalLineKind.system,
-        '已强制终止卡死进程并自动重连 ($prevPort)',
+        '命令已响应退出指令，会话保持在线 ($prevPort)',
+      );
+      _recordLog('连接', '终止命令', '命令已正常退出并保持 $prevPort 在线', OperationLogStatus.info);
+      showToast('命令已退出，设备保持在线 ($prevPort)');
+    } else if (res.reconnected) {
+      _appendTerminal(
+        TerminalLineKind.system,
+        '未响应正常退出，已强制终止进程树并自动重连 ($prevPort)',
       );
       _recordLog(
         '连接',
-        '强制终止并重',
+        '强制终止并重连',
         '已终止卡死命令并保持 $prevPort 在线',
         OperationLogStatus.info,
       );
-      showToast('已终止卡死命令，设备保持已连?($prevPort)');
+      showToast('已强制终止并重连 ($prevPort)');
     } else {
+      final rawDetail = _pm3.lastConnectError ?? '重连多次仍失败，请检查 USB 连接或驱动状态';
+      lastError = rawDetail;
       _appendTerminal(
         TerminalLineKind.stderr,
-        '已强制终止 proxmark3.exe 进程，重连失败：${_pm3.lastConnectError ?? "请检查设备连接"}',
+        '已强制终止 proxmark3.exe 进程，重连失败（已重试 ${res.attemptsUsed} 次）：\n$rawDetail',
       );
-      _recordLog('连接', '强制终止进程', '终止后重连失败', OperationLogStatus.failed);
-      showToast('已强制终止进程，请手动重连设备', isError: true);
+      _recordLog('连接', '强制终止进程', rawDetail, OperationLogStatus.failed);
+      showToast('已强制终止，重连失败（详见终端与错误横幅）', isError: true);
     }
     notifyListeners();
   }
@@ -473,49 +468,6 @@ class Pm3Provider extends ChangeNotifier {
     }
     _recordLog('批处', '流程执行完毕', '全部步骤已完', OperationLogStatus.success);
     showToast('批处理流程执行完');
-  }
-
-  // --- Dump 历史快照保存与管?---
-  Future<void> saveCurrentCardSnapshot({String note = ''}) async {
-    final snap = DumpSnapshot.fromCard(card, note: note);
-    dumpSnapshots = [snap, ...dumpSnapshots];
-    if (dumpSnapshots.length > 50) {
-      dumpSnapshots = dumpSnapshots.sublist(0, 50);
-    }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _prefSnapshotsKey,
-      jsonEncode(dumpSnapshots.map((e) => e.toJson()).toList()),
-    );
-    _recordLog('快照', '保存读卡快照', 'UID=${snap.uid}', OperationLogStatus.success);
-    showToast('已保存当前卡片快');
-    notifyListeners();
-  }
-
-  Future<void> importSnapshotFromFile(String filePath) async {
-    final imported = await DumpFileService.importFile(filePath);
-    final snap = DumpSnapshot.fromCard(
-      imported,
-      note: p.basename(filePath),
-    );
-    dumpSnapshots = [snap, ...dumpSnapshots];
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _prefSnapshotsKey,
-      jsonEncode(dumpSnapshots.map((e) => e.toJson()).toList()),
-    );
-    showToast('已导入对比快照：${p.basename(filePath)}');
-    notifyListeners();
-  }
-
-  Future<void> deleteSnapshot(String id) async {
-    dumpSnapshots = dumpSnapshots.where((e) => e.id != id).toList();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _prefSnapshotsKey,
-      jsonEncode(dumpSnapshots.map((e) => e.toJson()).toList()),
-    );
-    notifyListeners();
   }
 
   String? get effectiveClientPath => customClientPath ?? detectedClientPath;
@@ -701,18 +653,6 @@ class Pm3Provider extends ChangeNotifier {
     }
   }
 
-  Future<void> setDiffLeftWidth(double width, {bool persist = false}) async {
-    final clamped = width.clamp(240.0, 540.0);
-    if ((diffLeftWidth - clamped).abs() > 0.5) {
-      diffLeftWidth = clamped;
-      notifyListeners();
-    }
-    if (persist) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(_prefDiffLeftWKey, diffLeftWidth);
-    }
-  }
-
   Future<void> setLfOutputHeight(double height, {bool persist = false}) async {
     final clamped = height.clamp(120.0, 560.0);
     if ((lfOutputHeight - clamped).abs() > 0.5) {
@@ -814,10 +754,29 @@ class Pm3Provider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final ok = await _pm3.connect(
+      var ok = await _pm3.connect(
         port: port,
         customClientPath: customClientPath,
       );
+      if (!ok) {
+        final firstErr = (_pm3.lastConnectError ?? '').toLowerCase();
+        final transientPortLock = firstErr.contains('cannot open') ||
+            firstErr.contains('access') ||
+            firstErr.contains('busy') ||
+            firstErr.contains('failed to open') ||
+            firstErr.contains('超时');
+        if (transientPortLock) {
+          _appendTerminal(
+            TerminalLineKind.system,
+            '[连接] 首次握手未就绪，等待 600ms 后重试连接 $port...',
+          );
+          await Future.delayed(const Duration(milliseconds: 600));
+          ok = await _pm3.connect(
+            port: port,
+            customClientPath: customClientPath,
+          );
+        }
+      }
       if (ok) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_prefLastPortKey, port);
@@ -1428,11 +1387,45 @@ class Pm3Provider extends ChangeNotifier {
     await _executeAttack(AttackType.darkside, 'hf mf darkside');
   }
 
+  /// 根据执行结果与输出特征准确区分「用户手动终止」「无卡/通信中断」「超时」「未匹配密钥」
+  static String classifyAttackFailure({
+    required AttackType type,
+    required bool userAborted,
+    required Pm3CommandResult res,
+  }) {
+    if (userAborted || res.cancelled) {
+      return '${type.label} 已手动终止';
+    }
+    if (res.processExited) {
+      return '${type.label} 通信中断（proxmark3 进程意外退出，请检查 USB 连接或重连）';
+    }
+    final joined = res.lines.join('\n').toLowerCase();
+    final noCard = joined.contains("can't select card") ||
+        joined.contains('card select failed') ||
+        joined.contains('iso14443a card select failed') ||
+        joined.contains('no card') ||
+        joined.contains('no tag') ||
+        joined.contains("can't find card") ||
+        joined.contains('timeout reading');
+    if (noCard) {
+      return '未检测到卡片，请贴紧天线后重试';
+    }
+    if (res.timedOut) {
+      return '${type.label} 超时未恢复（单次上限 10 分钟）';
+    }
+    return switch (type) {
+      AttackType.nested => 'Nested 无法找到候选密钥',
+      AttackType.hardnested => 'Hardnested 未恢复到有效密钥',
+      AttackType.darkside => 'Darkside 未恢复到有效密钥',
+    };
+  }
+
   Future<void> _executeAttack(
     AttackType type,
     String cmd, {
     int? targetSector,
   }) async {
+    _userAborted = false;
     attackProgress = AttackProgress(
       running: true,
       type: type,
@@ -1488,19 +1481,12 @@ class Pm3Provider extends ChangeNotifier {
 
       final total = foundA.length + foundB.length;
       String failReason = '';
-      if (res.timedOut) {
-        failReason = '${type.label} 超时未恢复（单次上限 10 分钟）';
-      } else if (res.cancelled) {
-        failReason = '${type.label} 已手动终止';
-      } else if (total == 0) {
-        failReason = switch (type) {
-          AttackType.nested => 'Nested 无法找到候选密钥',
-          AttackType.hardnested => 'Hardnested 未恢复到有效密钥',
-          AttackType.darkside => 'Darkside 未恢复到有效密钥',
-        };
-      }
-
-      if (total == 0 || res.timedOut || res.cancelled) {
+      if (total == 0 || res.timedOut || res.cancelled || res.processExited || _userAborted) {
+        failReason = classifyAttackFailure(
+          type: type,
+          userAborted: _userAborted,
+          res: res,
+        );
         _markUnverifiedSectorsReason(
           failReason,
           onlySector: targetSector,
@@ -1555,6 +1541,7 @@ class Pm3Provider extends ChangeNotifier {
 
 
   Future<void> abortAttack() async {
+    _userAborted = true;
     await _pm3.abortCurrentCommand();
     attackProgress = attackProgress.copyWith(
       running: false,

@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 
 import '../../models/key_entry.dart';
 import '../../providers/pm3_provider.dart';
-import '../../services/report_service.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/attack_panel.dart';
 import '../widgets/magic_card_panel.dart';
@@ -147,7 +146,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   _TelemetryItem(
                     label: 'PRNG',
                     value: card.prngWeak ? 'Weak' : 'Hardened',
-                    valueColor: card.prngWeak ? p.hintYellow : p.textMuted,
+                    valueColor: p.textMuted,
                   ),
                 _TelemetryItem(
                   label: '已解锁',
@@ -345,45 +344,15 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                     Tooltip(
                       message: '清空已解锁扇区数据块为 00，或对 Gen1a 卡执行出厂重置',
                       child: OutlinedButton.icon(
-                        style: _toolBtnStyle(
-                          p,
-                          borderColor: pm3.isConnected && !pm3.isBusy
-                              ? p.error.withValues(alpha: 0.55)
-                              : p.borderStrong,
-                          fgColor: pm3.isConnected && !pm3.isBusy
-                              ? p.error
-                              : p.textMuted,
-                        ),
+                        style: _toolBtnStyle(p),
                         onPressed: pm3.isConnected && !pm3.isBusy
                             ? () => _showFormatDialog(context, pm3)
                             : null,
-                        icon: Icon(
-                          LucideIcons.eraser,
-                          size: 14,
-                          color: pm3.isConnected && !pm3.isBusy
-                              ? p.error
-                              : p.textMuted,
-                        ),
+                        icon: const Icon(LucideIcons.eraser, size: 14),
                         label: const Text('格式化'),
                       ),
                     ),
                     _VDivider(color: p.border),
-                    OutlinedButton.icon(
-                      style: _toolBtnStyle(p),
-                      onPressed: card.hasUid
-                          ? () => pm3.saveCurrentCardSnapshot(note: '工作台快照')
-                          : null,
-                      icon: const Icon(LucideIcons.bookmark, size: 13),
-                      label: const Text('保存快照'),
-                    ),
-                    OutlinedButton.icon(
-                      style: _toolBtnStyle(p),
-                      onPressed: card.hasUid
-                          ? () => _showAnalysisReportDialog(context, pm3)
-                          : null,
-                      icon: const Icon(LucideIcons.chartLine, size: 13),
-                      label: const Text('整卡分析报告'),
-                    ),
                     OutlinedButton.icon(
                       style: _toolBtnStyle(
                         p,
@@ -510,85 +479,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
           // 3. 主转储与扇区数据视图（占据绝大部分工作区高度）
           const SectorGridWidget(),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showAnalysisReportDialog(
-    BuildContext context,
-    Pm3Provider pm3,
-  ) async {
-    final report = ReportService.analyze(pm3.card);
-    final textReport = ReportService.renderText(report);
-    final p = AppPalette.of(context);
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('整卡安全分析报告'),
-        content: SizedBox(
-          width: 620,
-          height: 420,
-          child: SingleChildScrollView(
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: p.bg,
-                border: Border.all(color: p.border),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: SelectableText(
-                textReport,
-                style: TextStyle(
-                  fontFamily: kMonoFont,
-                  fontFamilyFallback: kMonoFontFallback,
-                  fontSize: 12.5,
-                  height: 1.45,
-                  color: p.textPrimary,
-                ),
-              ),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('关闭'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () async {
-              final uri = await FilePicker.saveFile(
-                dialogTitle: '导出文本报告',
-                fileName:
-                    'pm3_report_${report.uid.replaceAll(" ", "")}.txt',
-                bytes: Uint8List(0),
-              );
-              if (uri != null) {
-                await ReportService.exportFile(uri.toFilePath(), textReport);
-                pm3.showToast('已导出文本分析报告');
-              }
-            },
-            icon: const Icon(LucideIcons.fileText, size: 15),
-            label: const Text('导出 .txt'),
-          ),
-          FilledButton.icon(
-            onPressed: () async {
-              final html = ReportService.renderHtml(report, pm3.card);
-              final uri = await FilePicker.saveFile(
-                dialogTitle: '导出 HTML 分析报告',
-                fileName:
-                    'pm3_report_${report.uid.replaceAll(" ", "")}.html',
-                bytes: Uint8List(0),
-              );
-              if (uri != null) {
-                await ReportService.exportFile(uri.toFilePath(), html);
-                pm3.showToast('已导出 HTML 分析报告');
-              }
-            },
-            icon: const Icon(LucideIcons.fileCode, size: 15),
-            label: const Text('导出 .html 报告'),
-          ),
         ],
       ),
     );

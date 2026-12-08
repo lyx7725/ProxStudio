@@ -12,15 +12,30 @@ class Pm3CommandResult {
   final List<String> lines;
   final bool timedOut;
   final bool cancelled;
+  final bool processExited;
 
   const Pm3CommandResult({
     required this.command,
     required this.lines,
     this.timedOut = false,
     this.cancelled = false,
+    this.processExited = false,
   });
 
   String get fullText => lines.join('\n');
+}
+
+/// 先礼后兵终止结果
+class TerminateCommandResult {
+  final bool gracefulExited;
+  final bool reconnected;
+  final int attemptsUsed;
+
+  const TerminateCommandResult({
+    required this.gracefulExited,
+    required this.reconnected,
+    this.attemptsUsed = 0,
+  });
 }
 
 /// Proxmark3.exe 子进程通信服务
@@ -330,8 +345,8 @@ class Pm3ProcessService {
         ? errorLines
         : bootLines.where((l) => l.trim().isNotEmpty).toList();
     if (details.isNotEmpty) {
-      // 最多展示 6 行最关键的原始输出
-      final snippet = details.take(6).join('\n');
+      // 保留完整关键原始输出（最多 16 行），便于排查不同主机驱动/USB 差异
+      final snippet = details.take(16).join('\n');
       buf.write('\n原始输出：\n$snippet');
     } else {
       buf.write('（proxmark3.exe 未输出任何内容即退出，请确认串口未被其他程序占用）');
@@ -408,8 +423,72 @@ class Pm3ProcessService {
     }
   }
 
+  /// 默认重连退避间隔：4 次共 4.0 秒，兼容不同 Windows 主机 USB CDC 驱动释放串口的延迟差异
+  static const List<Duration> defaultReconnectDelays = [
+    Duration(milliseconds: 500),
+    Duration(milliseconds: 800),
+    Duration(milliseconds: 1200),
+    Duration(milliseconds: 1500),
+  ];
+
+  /// 通用串口重连重试辅助（支持测试注入延迟列表与连接回调）
+  static Future<({bool ok, int attempts})> reconnectWithRetry({
+    required Future<bool> Function() attemptConnect,
+    List<Duration> delays = defaultReconnectDelays,
+  }) async {
+    for (var i = 0; i < delays.length; i++) {
+      await Future.delayed(delays[i]);
+      try {
+        if (await attemptConnect()) {
+          return (ok: true, attempts: i + 1);
+        }
+      } catch (_) {}
+    }
+    return (ok: false, attempts: delays.length);
+  }
+
+  /// 两段式「先礼后兵」终止当前运行中的命令：
+  /// 1. 先发送换行尝试让 proxmark3.exe 自行退出当前模式并保持会话不断连（等待 1.5 秒）
+  /// 2. 若 1.5 秒内仍未结束，则自动降级为 taskkill /F /T /PID 进程树强杀 + 多次退避重连
+  Future<TerminateCommandResult> gracefulThenForceTerminate({
+    Duration gracefulTimeout = const Duration(milliseconds: 1500),
+  }) async {
+    if (!_commandInFlight) {
+      return const TerminateCommandResult(
+        gracefulExited: true,
+        reconnected: true,
+      );
+    }
+
+    if (_isConnected && _process != null) {
+      try {
+        _process!.stdin.write('\r\n');
+        await _process!.stdin.flush();
+      } catch (_) {}
+      _rawLineController.add('> [尝试正常退出命令]');
+
+      final steps = (gracefulTimeout.inMilliseconds / 100).ceil().clamp(1, 30);
+      for (int i = 0; i < steps; i++) {
+        if (!_commandInFlight) {
+          return TerminateCommandResult(
+            gracefulExited: true,
+            reconnected: _isConnected,
+          );
+        }
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
+    }
+
+    final ok = await forceKillProcess(reconnect: true);
+    return TerminateCommandResult(
+      gracefulExited: false,
+      reconnected: ok,
+      attemptsUsed: defaultReconnectDelays.length,
+    );
+  }
+
   /// 强制终止当前正在运行的 proxmark3.exe 进程树（taskkill /F /T /PID）
-  /// 默认立即重连同一串口以保持设备在线状态。
+  /// 终止后按退避间隔多次重试重连同一串口，给慢速 USB 驱动足够时间释放句柄。
   Future<bool> forceKillProcess({bool reconnect = true}) async {
     final port = _connectedPort;
     final client = _clientPath;
@@ -424,13 +503,10 @@ class Pm3ProcessService {
     _commandInFlight = false;
 
     if (reconnect && port != null) {
-      // 等待 Windows usbser.sys 释放串口句柄后再重连
-      await Future.delayed(const Duration(milliseconds: 250));
-      try {
-        return await connect(port: port, customClientPath: client);
-      } catch (_) {
-        return false;
-      }
+      final res = await reconnectWithRetry(
+        attemptConnect: () => connect(port: port, customClientPath: client),
+      );
+      return res.ok;
     }
     return false;
   }
@@ -476,13 +552,17 @@ class Pm3ProcessService {
     return clean.contains('remark: $token') || clean.trim() == token;
   }
 
-  /// 取消当前正在执行的耗时命令（若进程未响应回车，则强杀进程树并快速重连同一端口）
+  /// 取消当前正在执行的耗时命令（先尝试发送回车，超时后自动强杀并退避重连）
   Future<void> abortCurrentCommand() async {
     if (!_commandInFlight || _currentCompleter == null) return;
-    await sendEnter();
+    await gracefulThenForceTerminate();
   }
 
-  void _finishCurrentCommand({bool timedOut = false, bool cancelled = false}) {
+  void _finishCurrentCommand({
+    bool timedOut = false,
+    bool cancelled = false,
+    bool processExited = false,
+  }) {
     _timeoutTimer?.cancel();
     _timeoutTimer = null;
     final completer = _currentCompleter;
@@ -491,6 +571,7 @@ class Pm3ProcessService {
       lines: List.unmodifiable(_currentLines),
       timedOut: timedOut,
       cancelled: cancelled,
+      processExited: processExited,
     );
     _currentCompleter = null;
     _currentLineCallback = null;
@@ -505,7 +586,7 @@ class Pm3ProcessService {
     _isConnected = false;
     _connectedPort = null;
     if (_currentCompleter != null && !_currentCompleter!.isCompleted) {
-      _finishCurrentCommand(cancelled: true);
+      _finishCurrentCommand(processExited: true);
     }
   }
 

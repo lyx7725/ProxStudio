@@ -9,7 +9,6 @@ import '../models/terminal_line.dart';
 import '../providers/pm3_provider.dart';
 import '../theme/app_theme.dart';
 import 'pages/command_center_page.dart';
-import 'pages/diff_page.dart';
 import 'pages/hf_workbench_page.dart';
 import 'pages/key_manager_page.dart';
 import 'pages/lf_workbench_page.dart';
@@ -57,7 +56,6 @@ const List<_ActivityItem> _activities = [
   _ActivityItem(2, 'LF 低频工作台', LucideIcons.audioWaveform),
   _ActivityItem(3, 'HF 通用工作台', LucideIcons.nfc),
   _ActivityItem(4, '批处理编排', LucideIcons.workflow),
-  _ActivityItem(5, '历史对比', LucideIcons.gitCompareArrows),
   _ActivityItem(6, '密钥库管理', LucideIcons.key),
   _ActivityItem(7, '操作日志', LucideIcons.history),
   _ActivityItem(8, '设置', LucideIcons.settings),
@@ -625,7 +623,7 @@ class _MainShellState extends State<MainShell> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      '密钥: ${pm3.keys.length}  |  快照: ${pm3.dumpSnapshots.length}  |  命令库: ${pm3.commandCatalog.length}  |  ${Pm3Provider.appVersion}',
+                      '密钥: ${pm3.keys.length}  |  命令库: ${pm3.commandCatalog.length}  |  ${Pm3Provider.appVersion}',
                       style: TextStyle(
                         fontFamily: kMonoFont,
                         fontFamilyFallback: kMonoFontFallback,
@@ -783,8 +781,6 @@ class _MainShellState extends State<MainShell> {
         return const HfWorkbenchPage();
       case 4:
         return const PipelinePage();
-      case 5:
-        return const DiffPage();
       case 6:
         return const KeyManagerPage();
       case 7:

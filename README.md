@@ -29,7 +29,7 @@ Pm3Provider (状态调度 & 自动密钥还原编排)
    │      (workingDirectory 对齐 pm3.bat，rem 哨兵帧切分命令边界，taskkill /F /T 进程树清理)
    ├──▶ Pm3OutputParser      (剥离 ANSI 颜色码，解析 14a info / 2026 fchk 表格 / 块数据 / 还原进度)
    ├──▶ Pm3CommandRegistry   (解析 --fulltext 输出，生成分类命令树与参数表单项)
-   └──▶ KeyStore / DumpFile / ReportService (密钥库 .dic、转储 .bin/.eml、整卡分析报告 .txt/.html)
+   └──▶ KeyStoreService / DumpFileService (密钥库 .dic、转储 .bin/.eml)
 ```
 
 - 启动 `proxmark3.exe` 时把工作目录切到客户端所在目录，行为与官方 `pm3.bat` 一致，确保客户端按相对路径加载 `dictionaries/`、`lualibs/` 和硬件资源文件时不会丢文件。
@@ -46,10 +46,11 @@ Pm3Provider (状态调度 & 自动密钥还原编排)
   4. 自动读取所有已解锁扇区数据填入下方转储表，解不开的扇区单独标出具体失败原因（如 `Hardnested 超时未恢复`、`Nested 无法找到候选密钥`、`密钥库未匹配`）。
 - **MCT 风格连续转储视图（默认）**：打开工作台直接从 `Sector 00` 到末扇区连续排布，不用逐个点扇区切换；每个扇区的尾块（Trailer）用独立底色和左侧色条标出，16 字节按 **Key A（0–5B）｜访问控制位（6–9B）｜Key B（10–15B）** 分色显示，支持单块重读、单块编辑写回（含 Gen1a 后门写块 0）及切换回扇区矩阵概览。
 - **转储 / 写入 Dump / 格式化**：支持导出 `.bin` / `.eml`，加载外部 Dump 写回普通卡（跳过块 0）或克隆写回 Magic 卡（含块 0），以及标准数据块清零格式化和 Gen1a `hf mf cwipe` 出厂重置。
-- **命令中心 / LF & HF 工作台 / 批处理 / 历史对比**：
+- **命令中心 / 密钥库管理 / LF & HF 工作台 / 批处理编排**：
   - 命令中心支持中英文搜索高亮、滚动吸顶分类、收藏与最近执行置顶、`↑`/`↓`/`Enter` 键盘导航，点开的命令作为独立标签页并存（支持鼠标中键关标签）。
+  - 密钥库管理支持内置常用密钥与自定义 `.dic` / `.txt` 字典导入导出。
   - LF 工作台覆盖 EM410x、HID Prox、T55xx、Indala 常用读卡/写入/模拟；HF 工作台覆盖 ISO14443-A/B、NTAG/Ultralight、ISO15693 信息识别与通信测试。
-  - 支持多步批处理编排（Pipeline）和两次读卡快照的字节级差异对比（Diff）。
+  - 支持多步批处理编排（Pipeline）。（注：当前版本已精简移除「整卡分析报告」与「保存快照 / 历史对比」模块。）
 
 ## 已测试环境
 

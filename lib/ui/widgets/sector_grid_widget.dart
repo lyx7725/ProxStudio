@@ -23,6 +23,11 @@ class _SectorGridWidgetState extends State<SectorGridWidget> {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final keyAColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+    final accessColor =
+        isDark ? const Color(0xFFE0B050) : const Color(0xFFB45309);
+    final keyBColor = isDark ? const Color(0xFFC084FC) : const Color(0xFF9333EA);
     final pm3 = context.watch<Pm3Provider>();
     final card = pm3.card;
     final selectedIdx =
@@ -38,9 +43,9 @@ class _SectorGridWidgetState extends State<SectorGridWidget> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           if (_showFullDump) ...[
-            _MctColorTag(color: p.amber, label: 'Key A'),
-            _MctColorTag(color: p.hintYellow, label: '访问位'),
-            _MctColorTag(color: p.deviceMagenta, label: 'Key B'),
+            _MctColorTag(color: keyAColor, label: 'Key A'),
+            _MctColorTag(color: accessColor, label: '访问位'),
+            _MctColorTag(color: keyBColor, label: 'Key B'),
             Container(width: 1, height: 12, color: p.border),
           ],
           Container(
@@ -66,9 +71,14 @@ class _SectorGridWidgetState extends State<SectorGridWidget> {
               ],
             ),
           ),
-          _LegendSquare(color: p.unread, label: '未读'),
-          _LegendSquare(color: p.success, label: '已解锁'),
-          _LegendSquare(color: p.error, label: '未匹配'),
+          Text(
+            '已解锁 ${card.verifiedSectorCount}/${card.sectors.length}',
+            style: TextStyle(
+              fontFamily: kMonoFont,
+              fontSize: 11.5,
+              color: p.textMuted,
+            ),
+          ),
         ],
       ),
       child: AnimatedSwitcher(
@@ -270,7 +280,7 @@ class _SectorGridWidgetState extends State<SectorGridWidget> {
                         style: TextStyle(
                           fontFamily: kMonoFont,
                           fontSize: 11,
-                          color: p.amber,
+                          color: keyAColor,
                         ),
                       ),
                     if (sec.keyB != null) ...[
@@ -280,7 +290,7 @@ class _SectorGridWidgetState extends State<SectorGridWidget> {
                         style: TextStyle(
                           fontFamily: kMonoFont,
                           fontSize: 11,
-                          color: p.deviceMagenta,
+                          color: keyBColor,
                         ),
                       ),
                     ],
@@ -629,7 +639,12 @@ class _BlockRow extends StatelessWidget {
       );
     }
 
-    // MCT 风格尾块（Trailer）分色展示：Key A (6B) | 访问控制位 (4B) | Key B (6B)
+    // MCT 风格尾块（Trailer）功能性三段分色：Key A (青) | 访问控制位 (琥珀金) | Key B (紫罗兰)
+    final isDark = p.bg.computeLuminance() < 0.2;
+    final keyAColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+    final accessColor =
+        isDark ? const Color(0xFFE0B050) : const Color(0xFFB45309);
+    final keyBColor = isDark ? const Color(0xFFC084FC) : const Color(0xFF9333EA);
     final parts = formatted.split(' ');
     if (parts.length == 16) {
       final keyA = parts.sublist(0, 6).join(' ');
@@ -643,9 +658,9 @@ class _BlockRow extends StatelessWidget {
             letterSpacing: 0.3,
           ),
           children: [
-            TextSpan(text: '$keyA ', style: TextStyle(color: p.amber)),
-            TextSpan(text: '$access ', style: TextStyle(color: p.hintYellow)),
-            TextSpan(text: keyB, style: TextStyle(color: p.deviceMagenta)),
+            TextSpan(text: '$keyA ', style: TextStyle(color: keyAColor)),
+            TextSpan(text: '$access ', style: TextStyle(color: accessColor)),
+            TextSpan(text: keyB, style: TextStyle(color: keyBColor)),
           ],
         ),
       );

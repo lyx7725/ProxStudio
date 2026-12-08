@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:pm3_gui/main.dart';
+import 'package:pm3_gui/models/attack_progress.dart';
 import 'package:pm3_gui/models/key_entry.dart';
 import 'package:pm3_gui/models/mifare_card.dart';
 import 'package:pm3_gui/models/pm3_command_spec.dart';
@@ -12,7 +13,7 @@ import 'package:pm3_gui/services/dump_file_service.dart';
 import 'package:pm3_gui/services/pm3_command_guides.dart';
 import 'package:pm3_gui/services/pm3_command_registry.dart';
 import 'package:pm3_gui/services/pm3_output_parser.dart';
-import 'package:pm3_gui/services/report_service.dart';
+import 'package:pm3_gui/services/pm3_process_service.dart';
 import 'package:pm3_gui/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
@@ -209,23 +210,6 @@ examples/notes:
     expect(cmd.options[2].buildArg(null, true), '--q5');
   });
 
-  test('ReportService generates text and HTML analysis report', () {
-    final card = MifareCard.empty(type: MifareCardType.classic1k).copyWith(
-      uid: '12 34 56 78',
-      prngWeak: true,
-    );
-    card.sectors[0]
-      ..keyA = 'FFFFFFFFFFFF'
-      ..keyAValid = true
-      ..status = SectorStatus.verified;
-    final report = ReportService.analyze(card);
-    final txt = ReportService.renderText(report);
-    final html = ReportService.renderHtml(report, card);
-    expect(txt, contains('12 34 56 78'));
-    expect(txt, contains('Weak PRNG'));
-    expect(html, contains('<!DOCTYPE html>'));
-  });
-
   test('Pm3CommandGuides covers >= 180 technical commands and format hints', () {
     expect(Pm3CommandGuides.count, greaterThanOrEqualTo(180));
     final wrbl = Pm3CommandGuides.find('hf mf wrbl');
@@ -265,5 +249,79 @@ examples/notes:
     expect(UiFontChoice.systemDefault.fallbackFamilies, contains('Microsoft YaHei UI'));
     expect(UiFontChoice.notoSansSc.primaryFamily, 'Noto Sans SC');
     expect(UiFontChoice.dengXian.primaryFamily, 'DengXian');
+  });
+
+  test('Pm3Provider distinguishes no-card / process-exit from user-aborted', () {
+    const noCardRes = Pm3CommandResult(
+      command: 'hf mf darkside',
+      lines: ["[!] Can't select card"],
+    );
+    expect(
+      Pm3Provider.classifyAttackFailure(
+        type: AttackType.darkside,
+        userAborted: false,
+        res: noCardRes,
+      ),
+      '未检测到卡片，请贴紧天线后重试',
+    );
+
+    const exitedRes = Pm3CommandResult(
+      command: 'hf mf darkside',
+      lines: [],
+      processExited: true,
+    );
+    expect(
+      Pm3Provider.classifyAttackFailure(
+        type: AttackType.darkside,
+        userAborted: false,
+        res: exitedRes,
+      ),
+      contains('通信中断'),
+    );
+
+    const abortedRes = Pm3CommandResult(
+      command: 'hf mf darkside',
+      lines: [],
+      cancelled: true,
+    );
+    expect(
+      Pm3Provider.classifyAttackFailure(
+        type: AttackType.darkside,
+        userAborted: true,
+        res: abortedRes,
+      ),
+      'Darkside 已手动终止',
+    );
+  });
+
+  test('Pm3ProcessService.reconnectWithRetry handles slow serial driver release',
+      () async {
+    var count = 0;
+    final okRes = await Pm3ProcessService.reconnectWithRetry(
+      delays: const [
+        Duration(milliseconds: 5),
+        Duration(milliseconds: 5),
+        Duration(milliseconds: 5),
+        Duration(milliseconds: 5),
+      ],
+      attemptConnect: () async {
+        count++;
+        return count >= 3; // 模拟前两次串口句柄尚未释放，第 3 次成功
+      },
+    );
+    expect(okRes.ok, isTrue);
+    expect(okRes.attempts, 3);
+
+    final failRes = await Pm3ProcessService.reconnectWithRetry(
+      delays: const [
+        Duration(milliseconds: 5),
+        Duration(milliseconds: 5),
+        Duration(milliseconds: 5),
+        Duration(milliseconds: 5),
+      ],
+      attemptConnect: () async => false,
+    );
+    expect(failRes.ok, isFalse);
+    expect(failRes.attempts, 4);
   });
 }

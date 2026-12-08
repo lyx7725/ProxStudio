@@ -151,11 +151,8 @@ class _ConnectionCardState extends State<ConnectionCard> {
               else
                 OutlinedButton.icon(
                   onPressed: pm3.isBusy ? null : () => pm3.disconnect(),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: p.error),
-                  ),
-                  icon: Icon(LucideIcons.unlink, size: 16, color: p.error),
-                  label: Text('断开', style: TextStyle(color: p.error)),
+                  icon: const Icon(LucideIcons.unlink, size: 16),
+                  label: const Text('断开'),
                 ),
             ],
           ),

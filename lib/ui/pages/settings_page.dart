@@ -251,7 +251,7 @@ class SettingsPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '基于 Flutter 与 Iceman / RRG 官方客户端构建，覆盖全协议命令中心、LF/HF/Mifare 专用工作台、批处理编排、历史对比与整卡分析报告。',
+                  '基于 Flutter 与 Iceman / RRG 官方客户端构建，覆盖全协议命令中心、Mifare/LF/HF 工作台与批处理编排。',
                   style: TextStyle(fontSize: 13.5, color: p.textMuted),
                 ),
                 const SizedBox(height: 12),
